@@ -441,6 +441,7 @@ export default function HeadSpaCounter() {
   const [offStaff, setOffStaff] = useState<string[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'submit' | 'unlock' | null>(null);
   const [celebrationImage, setCelebrationImage] = useState('');
 
   // お疲れ様画像のリスト（URLを差し替えてください）
@@ -552,12 +553,9 @@ export default function HeadSpaCounter() {
     await atomicIncrement(path, delta);
   };
 
-  // 確定＆スプレッドシート送信
+  // 確定＆スプレッドシート送信（確認はページ内モーダルで行う）
   const handleConfirm = async () => {
-    if (!window.confirm('本日のデータを確定してスプレッドシートに送信しますか？')) {
-      return;
-    }
-    
+    setConfirmAction(null);
     setIsSubmitting(true);
     
     try {
@@ -595,6 +593,12 @@ export default function HeadSpaCounter() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  // 確定解除（確認はページ内モーダルで行う）
+  const handleUnlock = async () => {
+    setConfirmAction(null);
+    await set(ref(database, `senzu-counter/${selectedDate}/confirmed`), false);
   };
 
   // スタッフリストが読み込まれるまでローディング表示
@@ -688,7 +692,7 @@ export default function HeadSpaCounter() {
         )}
 
         <button
-          onClick={handleConfirm}
+          onClick={() => setConfirmAction('submit')}
           disabled={confirmed || isSubmitting}
           className={`
             w-full py-2.5 rounded-xl font-bold text-sm
@@ -707,11 +711,7 @@ export default function HeadSpaCounter() {
           <div className="mt-2 bg-green-100 text-green-700 text-center py-2 rounded-xl text-xs flex items-center justify-center gap-2">
             <span>✅ 確定済み</span>
             <button
-              onClick={async () => {
-                if (window.confirm('確定を解除して再編集しますか？')) {
-                  await set(ref(database, `senzu-counter/${selectedDate}/confirmed`), false);
-                }
-              }}
+              onClick={() => setConfirmAction('unlock')}
               className="bg-white text-gray-600 px-2 py-1 rounded-lg text-xs hover:bg-gray-100"
             >
               解除して再編集
@@ -731,6 +731,39 @@ export default function HeadSpaCounter() {
         onAddStaff={handleAddStaff}
         onRemoveStaff={handleRemoveStaff}
       />
+
+      {/* 確認モーダル（window.confirm の代替：自動操作でも押せるページ内ダイアログ） */}
+      {confirmAction && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          onClick={() => setConfirmAction(null)}
+        >
+          <div
+            className="bg-white rounded-2xl p-5 mx-4 max-w-sm w-full text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-sm text-gray-700 mb-4">
+              {confirmAction === 'submit'
+                ? '本日のデータを確定してスプレッドシートに送信しますか？'
+                : '確定を解除して再編集しますか？'}
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setConfirmAction(null)}
+                className="flex-1 py-2 rounded-xl bg-gray-100 text-gray-600 text-sm font-bold"
+              >
+                キャンセル
+              </button>
+              <button
+                onClick={confirmAction === 'submit' ? handleConfirm : handleUnlock}
+                className="flex-1 py-2 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white text-sm font-bold"
+              >
+                {confirmAction === 'submit' ? '送信する' : '解除する'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* お疲れ様オーバーレイ */}
       {showCelebration && (
